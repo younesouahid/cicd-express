@@ -25,8 +25,8 @@ test("GET /api/message should return a message", async () => {
         .get("/api/message")
         .expect(200)
         .expect({
-            message: "Hello from version 1"
-        });
+    message: "Hello from version 2"
+});
 });
 
 test("An unknown endpoint should return 404", async () => {
