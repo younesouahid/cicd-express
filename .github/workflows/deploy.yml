@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Docker image tag to deploy'
+        description: "Docker image tag to deploy"
         required: true
         type: string
 
@@ -44,12 +44,17 @@ jobs:
 
       - name: Configure SSH authentication
         env:
-          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          SSH_KEY_B64: ${{ secrets.EC2_SSH_KEY_B64 }}
           KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
         run: |
-          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ec2.pem"
+          printf '%s' "$SSH_KEY_B64" | base64 --decode > "$RUNNER_TEMP/ec2.pem"
           printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+
           chmod 600 "$RUNNER_TEMP/ec2.pem"
+
+          ssh-keygen -y -f "$RUNNER_TEMP/ec2.pem" > /dev/null
+
+          echo "SSH private key validated successfully"
 
       - name: Deploy selected version on EC2
         run: |
