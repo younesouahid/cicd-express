@@ -20,7 +20,7 @@ app.get("/api/health", (req, res) => {
 
 app.get("/api/message", (req, res) => {
     res.json({
-        message: "Hello from version 1"
+        message: "Hello from version 2"
     });
 });
 
