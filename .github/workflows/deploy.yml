@@ -1,0 +1,76 @@
+name: Manual Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Docker image tag to deploy'
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-ec2-cicd-express
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    env:
+      IMAGE_TAG: ${{ inputs.tag }}
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER }}
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Validate image tag
+        run: |
+          if [[ ! "$IMAGE_TAG" =~ ^sha-[0-9a-f]{40}$ ]]; then
+            echo "Invalid image tag"
+            exit 1
+          fi
+
+      - name: Show runner IP
+        run: |
+          echo "Runner public IP:"
+          curl -4fsS https://checkip.amazonaws.com
+
+      - name: Configure SSH authentication
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/ec2.pem"
+          printf '%s\n' "$KNOWN_HOSTS" > "$RUNNER_TEMP/known_hosts"
+          chmod 600 "$RUNNER_TEMP/ec2.pem"
+
+      - name: Deploy selected version on EC2
+        run: |
+          SSH_OPTS=(
+            -i "$RUNNER_TEMP/ec2.pem"
+            -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile="$RUNNER_TEMP/known_hosts"
+            -o ConnectTimeout=5
+            -o BatchMode=yes
+          )
+
+          for attempt in {1..30}; do
+            if ssh "${SSH_OPTS[@]}" "$EC2_USER@$EC2_HOST" true; then
+              ssh "${SSH_OPTS[@]}" "$EC2_USER@$EC2_HOST" \
+                "bash -s -- '$IMAGE_TAG'" < scripts/deploy.sh
+              exit 0
+            fi
+
+            echo "Waiting for SSH access..."
+            sleep 5
+          done
+
+          echo "Unable to connect to EC2"
+          exit 1
